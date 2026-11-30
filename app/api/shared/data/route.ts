@@ -7,6 +7,10 @@ export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  // 👈 Get the logged-in user's investorId (if they are an investor)
+  const user = session.user as any;
+  const currentInvestorId = user.role === "investor" ? user.investorId : null;
+
   try {
     // 1. Fetch Investors (Strip private data)
     const investorsRaw = await prisma.investor.findMany({
@@ -68,21 +72,42 @@ export async function GET() {
       };
     });
 
-    // 3. Fetch Profit Cycles
+    // 3. Fetch Profit Cycles (UPDATED to include investor count and myProfit)
     const cyclesRaw = await prisma.monthlyCycle.findMany({
       orderBy: { cycleStart: "desc" },
       where: { status: "distributed" },
+      include: {
+        profitDistributions: true, // 👈 Include this to count investors and find specific profit
+      }
     });
 
-    const profits = cyclesRaw.map((c) => ({
-      id: c.id,
-      month: new Date(c.cycleStart).toLocaleDateString("en-IN", { month: "long", year: "numeric" }),
-      totalCollected: c.totalInterestCollected,
-      totalDistributed: c.totalDistributed,
-      distributedAt: c.distributedAt,
-    }));
+    const profits = cyclesRaw.map((c) => {
+      // Count how many people got a share this month
+      const investorCount = c.profitDistributions.length;
+      
+      // Find the specific profit for the logged-in investor (if they are an investor)
+      let myProfit = 0;
+      if (currentInvestorId) {
+        const myDistribution = c.profitDistributions.find(
+          (pd) => pd.investorId === currentInvestorId
+        );
+        if (myDistribution) {
+          myProfit = myDistribution.shareAmount;
+        }
+      }
 
-    // 4. 👈 FETCH PENDING LOAN REQUESTS
+      return {
+        id: c.id,
+        month: new Date(c.cycleStart).toLocaleDateString("en-IN", { month: "long", year: "numeric" }),
+        totalCollected: c.totalInterestCollected,
+        totalDistributed: c.totalDistributed,
+        distributedAt: c.distributedAt,
+        investorCount, // 👈 New field
+        myProfit,      // 👈 New field
+      };
+    });
+
+    // 4. FETCH PENDING LOAN REQUESTS
     const pendingRequestsRaw = await prisma.loan.findMany({
       where: { status: "requested" },
       include: { investor: true },
