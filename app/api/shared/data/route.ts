@@ -8,10 +8,18 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const user = session.user as any;
-  const currentInvestorId = user.role === "investor" ? user.investorId : null;
+  
+  // 1. Fetch the logged-in user's Investor profile using their login email
+  let currentInvestor = null;
+  if (user.role === "investor" && user.email) {
+    currentInvestor = await prisma.investor.findFirst({
+      where: { email: user.email }
+    });
+  }
+  const currentInvestorId = currentInvestor?.id || null;
 
   try {
-    // 1. Fetch Investors
+    // 2. Fetch Investors (Strip private data)
     const investorsRaw = await prisma.investor.findMany({
       where: { status: "active" },
       orderBy: { code: "asc" },
@@ -22,18 +30,34 @@ export async function GET() {
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
 
+    // Expected Profit Calculation Setup
+    const TRUST_PROFIT_RATE = 0.015; 
+    let myExpectedProfit = 0;
+
     const investors = investorsRaw.map((inv) => {
       const totalRegular = inv.investments.reduce((s, i) => s + i.amount, 0);
+      const totalWithdrawn = inv.withdrawals?.reduce((s, w) => s + w.amount, 0) || 0;
       const totalProfit = inv.profitDistributions.reduce((s, p) => s + p.shareAmount, 0);
+      
       const thisMonthInvestment = inv.investments
         .filter((i) => {
           const d = new Date(i.date);
           return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
         })
         .reduce((s, i) => s + i.amount, 0);
+        
       const loanTaken = inv.loans.reduce((s, l) => s + l.principalAmount, 0);
       const repaymentsMade = inv.loans.reduce((sum, loan) => 
         sum + loan.repayments.reduce((rs, rep) => rs + rep.amountPaid, 0), 0);
+
+      // Calculate expected profit for this specific investor
+      const currentBalance = totalRegular - totalWithdrawn;
+      const expectedProfit = currentBalance > 0 ? (currentBalance * TRUST_PROFIT_RATE) : 0;
+
+      // If this is the logged-in investor, save their expected profit
+      if (currentInvestorId && inv.id === currentInvestorId) {
+        myExpectedProfit = expectedProfit;
+      }
 
       return {
         id: inv.id,
@@ -46,7 +70,7 @@ export async function GET() {
       };
     });
 
-    // 2. Fetch Loans
+    // 3. Fetch Loans
     const loansRaw = await prisma.loan.findMany({
       orderBy: { code: "asc" },
       include: { investor: true, schedule: true },
@@ -71,17 +95,16 @@ export async function GET() {
       };
     });
 
-    // 3. Fetch Profit Cycles
+    // 4. Fetch Profit Cycles (Using 'distributions' based on your schema)
     const cyclesRaw = await prisma.monthlyCycle.findMany({
       orderBy: { cycleStart: "desc" },
       where: { status: "distributed" },
       include: { 
-        distributions: true // 👈 FIXED: Changed from profitDistributions to distributions
+        distributions: true 
       },
     });
 
     const profits = cyclesRaw.map((c) => {
-      // 👈 FIXED: Using distributions here as well
       const investorCount = c.distributions ? c.distributions.length : 0;
       
       let myProfit = 0;
@@ -100,10 +123,11 @@ export async function GET() {
         distributedAt: c.distributedAt,
         investorCount, 
         myProfit,      
+        expectedProfit: myExpectedProfit, 
       };
     });
 
-    // 4. Fetch Pending Loan Requests
+    // 5. Fetch Pending Loan Requests
     const pendingRequestsRaw = await prisma.loan.findMany({
       where: { status: "requested" },
       include: { investor: true },
