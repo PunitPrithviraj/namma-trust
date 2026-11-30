@@ -7,16 +7,15 @@ export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // 👈 Get the logged-in user's investorId (if they are an investor)
   const user = session.user as any;
   const currentInvestorId = user.role === "investor" ? user.investorId : null;
 
   try {
-    // 1. Fetch Investors (Strip private data)
+    // 1. Fetch Investors
     const investorsRaw = await prisma.investor.findMany({
       where: { status: "active" },
       orderBy: { code: "asc" },
-      include: { investments: true, profitDistributions: true, loans: { include: { repayments: true } } },
+      include: { investments: true, withdrawals: true, profitDistributions: true, loans: { include: { repayments: true } } },
     });
 
     const now = new Date();
@@ -72,28 +71,25 @@ export async function GET() {
       };
     });
 
-    // 3. Fetch Profit Cycles (UPDATED to include investor count and myProfit)
+    // 3. Fetch Profit Cycles
     const cyclesRaw = await prisma.monthlyCycle.findMany({
       orderBy: { cycleStart: "desc" },
       where: { status: "distributed" },
-      include: {
-        profitDistributions: true, // 👈 Include this to count investors and find specific profit
-      }
+      include: { 
+        distributions: true // 👈 FIXED: Changed from profitDistributions to distributions
+      },
     });
 
     const profits = cyclesRaw.map((c) => {
-      // Count how many people got a share this month
-      const investorCount = c.profitDistributions.length;
+      // 👈 FIXED: Using distributions here as well
+      const investorCount = c.distributions ? c.distributions.length : 0;
       
-      // Find the specific profit for the logged-in investor (if they are an investor)
       let myProfit = 0;
-      if (currentInvestorId) {
-        const myDistribution = c.profitDistributions.find(
-          (pd) => pd.investorId === currentInvestorId
+      if (currentInvestorId && c.distributions) {
+        const myDistribution = c.distributions.find(
+          (pd: any) => pd.investorId === currentInvestorId
         );
-        if (myDistribution) {
-          myProfit = myDistribution.shareAmount;
-        }
+        if (myDistribution) myProfit = myDistribution.shareAmount;
       }
 
       return {
@@ -102,12 +98,12 @@ export async function GET() {
         totalCollected: c.totalInterestCollected,
         totalDistributed: c.totalDistributed,
         distributedAt: c.distributedAt,
-        investorCount, // 👈 New field
-        myProfit,      // 👈 New field
+        investorCount, 
+        myProfit,      
       };
     });
 
-    // 4. FETCH PENDING LOAN REQUESTS
+    // 4. Fetch Pending Loan Requests
     const pendingRequestsRaw = await prisma.loan.findMany({
       where: { status: "requested" },
       include: { investor: true },
