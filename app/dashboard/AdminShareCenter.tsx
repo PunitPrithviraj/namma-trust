@@ -13,6 +13,7 @@ interface ShareProps {
 export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpected, grandTotal }: ShareProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [pendingLoans, setPendingLoans] = useState<any[]>([]);
+  const [activeLoans, setActiveLoans] = useState<any[]>([]); // 👈 Only active loans
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -20,7 +21,11 @@ export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpect
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
+          // Separate them clearly
           setPendingLoans(data.filter((l) => l.status === "requested"));
+          
+          // 👈 ONLY pick loans that have been APPROVED and are ACTIVE
+          setActiveLoans(data.filter((l) => l.status === "active"));
         }
       })
       .catch((err) => console.error("Failed to load loans:", err));
@@ -69,6 +74,20 @@ export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpect
           text += `_Please contact the Admin for approval._`;
         }
         break;
+      case "reminders": 
+        // 👈 THIS NOW ONLY USES ACTIVE LOANS
+        if (activeLoans.length === 0) {
+          text = `*Namma Trust Update*\n\nThere are currently no active loans to remind.`;
+        } else {
+          text = `*Namma Trust - EMI Reminder* 🔔\n\nHello Members,\nThis is a gentle reminder for the following borrowers to clear their pending EMIs:\n\n`;
+          activeLoans.forEach((loan, index) => {
+            text += `${index + 1}. *${loan.investor.name}*\n`;
+            text += `   Loan Amount: ₹${formatAmount(loan.principalAmount)}\n`;
+            text += `   Status: Active\n\n`;
+          });
+          text += `_Please ignore if already paid. Contact Admin for any discrepancies._`;
+        }
+        break;
     }
 
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -101,6 +120,19 @@ export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpect
               )}
             </div>
             <span className="text-xs text-gray-500">Share current pending requests</span>
+          </button>
+
+          {/* 👈 EMI REMINDERS (Only for Active Borrowers) */}
+          <button onClick={() => shareMessage("reminders")} className="w-full text-left px-4 py-3 hover:bg-red-50 flex flex-col gap-1 border-b transition-colors">
+            <div className="flex items-center justify-between w-full">
+              <span className="text-sm font-bold text-red-600">Send EMI Reminders</span>
+              {activeLoans.length > 0 && (
+                <span className="bg-red-100 text-red-700 text-xs font-bold px-2 py-0.5 rounded-full">
+                  {activeLoans.length}
+                </span>
+              )}
+            </div>
+            <span className="text-xs text-gray-500">Remind active borrowers</span>
           </button>
 
           <button onClick={() => shareMessage("profit")} className="w-full text-left px-4 py-3 hover:bg-green-50 flex flex-col gap-1 border-b transition-colors">
