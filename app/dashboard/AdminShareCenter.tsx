@@ -13,7 +13,7 @@ interface ShareProps {
 export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpected, grandTotal }: ShareProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [pendingLoans, setPendingLoans] = useState<any[]>([]);
-  const [activeLoans, setActiveLoans] = useState<any[]>([]); // 👈 Only active loans
+  const [activeLoans, setActiveLoans] = useState<any[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -21,10 +21,7 @@ export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpect
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
-          // Separate them clearly
           setPendingLoans(data.filter((l) => l.status === "requested"));
-          
-          // 👈 ONLY pick loans that have been APPROVED and are ACTIVE
           setActiveLoans(data.filter((l) => l.status === "active"));
         }
       })
@@ -75,17 +72,29 @@ export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpect
         }
         break;
       case "reminders": 
-        // 👈 THIS NOW ONLY USES ACTIVE LOANS
+        // 👈 UPDATED REMINDER LOGIC
         if (activeLoans.length === 0) {
-          text = `*Namma Trust Update*\n\nThere are currently no active loans to remind.`;
+          text = `*Namma Trust Update* 🔔\n\nThere are currently no active loans to remind.\n\n*Important:* All investors are requested to pay their Monthly ₹1,000 investment within the due date to keep the Trust growing!`;
         } else {
-          text = `*Namma Trust - EMI Reminder* 🔔\n\nHello Members,\nThis is a gentle reminder for the following borrowers to clear their pending EMIs:\n\n`;
+          text = `*Namma Trust - Monthly Dues Reminder* 🔔\n\nHello Members,\nThis is a gentle reminder for the following borrowers to clear their pending EMIs:\n\n`;
+          
           activeLoans.forEach((loan, index) => {
+            // Calculate how much is left to pay
+            let pendingAmount = loan.principalAmount;
+            if (loan.schedule && loan.schedule.length > 0) {
+              const firstPending = loan.schedule.find((s: any) => s.status === "pending");
+              if (firstPending) pendingAmount = firstPending.openingPrincipal;
+            }
+
             text += `${index + 1}. *${loan.investor.name}*\n`;
-            text += `   Loan Amount: ₹${formatAmount(loan.principalAmount)}\n`;
-            text += `   Status: Active\n\n`;
+            text += `   Amount to Pay: *₹${formatAmount(pendingAmount)}*\n\n`;
           });
-          text += `_Please ignore if already paid. Contact Admin for any discrepancies._`;
+          
+          // 👈 THIS ADDS THE FINAL MESSAGE FOR ALL INVESTORS
+          text += `----------------------------------\n`;
+          text += `⚠️ *IMPORTANT NOTICE TO ALL INVESTORS:*\n`;
+          text += `Please make sure to pay your *Monthly ₹1,000 Investment* within the due date to ensure smooth operations and profit distribution.\n\n`;
+          text += `_Please ignore the EMI reminder if already paid. Contact Admin for discrepancies._`;
         }
         break;
     }
@@ -122,17 +131,16 @@ export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpect
             <span className="text-xs text-gray-500">Share current pending requests</span>
           </button>
 
-          {/* 👈 EMI REMINDERS (Only for Active Borrowers) */}
           <button onClick={() => shareMessage("reminders")} className="w-full text-left px-4 py-3 hover:bg-red-50 flex flex-col gap-1 border-b transition-colors">
             <div className="flex items-center justify-between w-full">
-              <span className="text-sm font-bold text-red-600">Send EMI Reminders</span>
+              <span className="text-sm font-bold text-red-600">Send Dues Reminder</span>
               {activeLoans.length > 0 && (
                 <span className="bg-red-100 text-red-700 text-xs font-bold px-2 py-0.5 rounded-full">
                   {activeLoans.length}
                 </span>
               )}
             </div>
-            <span className="text-xs text-gray-500">Remind active borrowers</span>
+            <span className="text-xs text-gray-500">Remind borrowers & monthly investments</span>
           </button>
 
           <button onClick={() => shareMessage("profit")} className="w-full text-left px-4 py-3 hover:bg-green-50 flex flex-col gap-1 border-b transition-colors">
