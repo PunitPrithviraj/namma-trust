@@ -102,10 +102,10 @@ function LoansContent() {
                     {loan.code || "N/A"}
                   </td>
                   <td className="px-4 py-4 font-medium text-gray-800">
-                    {loan.investor.name}
+                    {loan.investor?.name || "N/A"}
                   </td>
                   <td className="px-4 py-4 font-medium text-blue-600">
-                    ₹{loan.principalAmount.toLocaleString("en-IN")}
+                    ₹{Number(loan.principalAmount ?? 0).toLocaleString("en-IN")}
                   </td>
                   <td className="px-4 py-4 text-gray-500">{loan.interestRate}</td>
                   <td className="px-4 py-4 text-gray-500">
@@ -113,13 +113,13 @@ function LoansContent() {
                   </td>
                   <td className="px-4 py-4 text-gray-500">{loan.durationMonths} Months</td>
                   <td className="px-4 py-4 text-gray-800 font-medium">
-                    ₹{loan.monthlyInstallment.toLocaleString("en-IN")}
+                    ₹{Number(loan.monthlyInstallment ?? 0).toLocaleString("en-IN")}
                   </td>
                   <td className="px-4 py-4 text-right text-green-600 font-medium">
-                    ₹{loan.totalRepaid.toLocaleString("en-IN")}
+                    ₹{Number(loan.totalRepaid ?? 0).toLocaleString("en-IN")}
                   </td>
                   <td className="px-4 py-4 text-right text-red-600 font-bold">
-                    ₹{loan.outstandingPrincipal.toLocaleString("en-IN")}
+                    ₹{Number(loan.outstandingPrincipal ?? 0).toLocaleString("en-IN")}
                   </td>
                   <td className="px-4 py-4 text-gray-500">
                     {loan.nextDueDate 

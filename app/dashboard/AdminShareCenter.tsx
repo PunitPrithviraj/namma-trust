@@ -72,25 +72,21 @@ export default function AdminShareCenter({ expectedEMI, monthly1000, extraExpect
         }
         break;
       case "reminders": 
-        // 👈 UPDATED REMINDER LOGIC
         if (activeLoans.length === 0) {
           text = `*Namma Trust Update* 🔔\n\nThere are currently no active loans to remind.\n\n*Important:* All investors are requested to pay their Monthly ₹1,000 investment within the due date to keep the Trust growing!`;
         } else {
           text = `*Namma Trust - Monthly Dues Reminder* 🔔\n\nHello Members,\nThis is a gentle reminder for the following borrowers to clear their pending EMIs:\n\n`;
           
           activeLoans.forEach((loan, index) => {
-            // Calculate how much is left to pay
-            let pendingAmount = loan.principalAmount;
-            if (loan.schedule && loan.schedule.length > 0) {
-              const firstPending = loan.schedule.find((s: any) => s.status === "pending");
-              if (firstPending) pendingAmount = firstPending.openingPrincipal;
-            }
+            // 👈 FIX: Calculate the exact EMI (Principal / Loan Term)
+            // Fallback to 1 month if loanTerm is missing to avoid infinity
+            const term = loan.loanTerm || 1; 
+            const emiAmount = loan.principalAmount / term;
 
             text += `${index + 1}. *${loan.investor.name}*\n`;
-            text += `   Amount to Pay: *₹${formatAmount(pendingAmount)}*\n\n`;
+            text += `   EMI to Pay: *₹${formatAmount(emiAmount)}*\n\n`;
           });
           
-          // 👈 THIS ADDS THE FINAL MESSAGE FOR ALL INVESTORS
           text += `----------------------------------\n`;
           text += `⚠️ *IMPORTANT NOTICE TO ALL INVESTORS:*\n`;
           text += `Please make sure to pay your *Monthly ₹1,000 Investment* within the due date to ensure smooth operations and profit distribution.\n\n`;
