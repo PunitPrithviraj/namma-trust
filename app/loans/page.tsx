@@ -22,7 +22,6 @@ function LoansContent() {
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
-          // 👈 SORT BY LOAN ID (CODE) ASCENDING
           const sortedData = data.sort((a, b) => {
             const codeA = a.code || "";
             const codeB = b.code || "";
